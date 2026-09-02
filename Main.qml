@@ -14,6 +14,10 @@ Item {
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string usageDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/usage"
+  // Absolute path: omarchy-shell puts /usr/share/omarchy/bin first on PATH,
+  // so a bare `omarchy-agent-usage-update` always hits the packaged collector
+  // that still starts Codex with `-a untrusted`.
+  readonly property string updateScript: home + "/.config/omarchy/plugins/ant.agents/update-usage.sh"
 
   // ------------------------------------------------------------- discovery
 
@@ -144,7 +148,7 @@ Item {
   }
 
   function updateCommand(kind, agentIds) {
-    var command = ["omarchy-agent-usage-update"]
+    var command = [root.updateScript]
     if (kind === "force") command.push("--force")
     if (kind === "limits") command.push("--limits-only")
     var providers = settings && settings.providers ? settings.providers : {}
