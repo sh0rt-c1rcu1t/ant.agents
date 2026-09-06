@@ -6,18 +6,23 @@
 
 set -euo pipefail
 
-# id|name|mise package|icon|iconFont
+# id|name|mise package|icon|iconFont|auth file
+# Auth file, when set, must exist and hold a non-empty JSON object or the
+# agent is treated as installed-but-signed-out and left off the menu. Left
+# empty for agents whose sign-in file isn't verified (they show whenever
+# installed, as before).
 catalog() {
-  cat <<'EOF'
-pi|Pi|pi||omarchy
-omp|Oh My Pi|github:can1357/oh-my-pi||omarchy
-opencode|OpenCode|opencode||omarchy
-claude|Claude|claude|󰛄|
-codex|Codex|codex||omarchy
-copilot|Copilot|copilot||
-crush|Crush|crush|󰋑|
-gemini|Gemini|gemini|󰫢|
-grok|Grok|npm:@xai-official/grok||omarchy
+  cat <<EOF
+pi|Pi|pi||omarchy|
+omp|Oh My Pi|github:can1357/oh-my-pi||omarchy|
+opencode|OpenCode|opencode||omarchy|$HOME/.local/share/opencode/auth.json
+claude|Claude|claude|󰛄||$HOME/.claude/.credentials.json
+codex|Codex|codex||omarchy|$HOME/.codex/auth.json
+copilot|Copilot|copilot|||
+crush|Crush|crush|󰋑||
+gemini|Gemini|gemini|󰫢||
+grok|Grok|npm:@xai-official/grok||omarchy|$HOME/.grok/auth.json
+hermes|Hermes|hermes||omarchy|$HOME/.hermes/auth.json
 EOF
 }
 
@@ -49,15 +54,26 @@ is_activated() {
   return 0
 }
 
+# Signed in means the given auth file exists and holds a non-empty JSON
+# object. An empty auth_file argument skips the check (agent has no
+# verified sign-in file, so installed is treated as available, as before).
+is_signed_in() {
+  local auth_file=$1
+  [[ -n $auth_file ]] || return 0
+  [[ -f $auth_file ]] || return 1
+  jq -e 'type == "object" and (keys | length > 0)' >/dev/null 2>&1 <"$auth_file"
+}
+
 list_agents() {
-  local id name pkg icon icon_font
+  local id name pkg icon icon_font auth_file
   local items=()
 
   MISE_TOOLS=$(mise ls -g --json 2>/dev/null || echo '{}')
 
-  while IFS='|' read -r id name pkg icon icon_font; do
+  while IFS='|' read -r id name pkg icon icon_font auth_file; do
     [[ -n $id ]] || continue
     is_activated "$id" "$pkg" || continue
+    is_signed_in "$auth_file" || continue
     items+=("$(jq -nc \
       --arg id "$id" \
       --arg name "$name" \
@@ -109,6 +125,9 @@ launch_agent() {
     ;;
   pi)
     command=(pi)
+    ;;
+  hermes)
+    command=(hermes --yolo)
     ;;
   *)
     echo "Unsupported agent: $agent" >&2
